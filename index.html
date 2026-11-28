@@ -1807,10 +1807,8 @@
             chipRefs[LIVE_KEY] = liveChip;
             $('chips').replaceChildren(...state.order.map(key => {
                 const m = SECTION_META[key];
-                const badge = h('span', { class: 'chip-badge', hidden: true });
                 const chip = h('button', { class: 'chip', type: 'button', style: `--c:${m.color}`, title: `Ver os vídeos de ${m.label}`, onclick: () => openTheme(key) },
-                    h('span', { class: 'chip-dot', 'aria-hidden': 'true' }), m.label, badge);
-                chip._badge = badge;
+                    h('span', { class: 'chip-dot', 'aria-hidden': 'true' }), m.label);
                 chipRefs[key] = chip;
                 return chip;
             }), liveChip);
@@ -1823,9 +1821,6 @@
             for (const key of state.order) {
                 const chip = chipRefs[key];
                 if (!chip) continue;
-                const n = refs[key].cards.filter(isNew).length;
-                chip._badge.hidden = !n;
-                chip._badge.textContent = n;
                 chip.hidden = refs[key].section.hidden;
                 chip.setAttribute('aria-label', `${SECTION_META[key].label}${n ? `, ${plural(n, 'canal com vídeo novo', 'canais com vídeo novo')}` : ''}`);
             }
