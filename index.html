@@ -1822,7 +1822,6 @@
                 const chip = chipRefs[key];
                 if (!chip) continue;
                 chip.hidden = refs[key].section.hidden;
-                chip.setAttribute('aria-label', `${SECTION_META[key].label}${n ? `, ${plural(n, 'canal com vídeo novo', 'canais com vídeo novo')}` : ''}`);
             }
         };
 
