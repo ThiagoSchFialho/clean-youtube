@@ -2173,19 +2173,12 @@
             const avatar = inChannel ? null
                 : h('a', { class: 'vcard-avatar-link ch-link', href: chanHref(c), 'data-ch': keyOf(c), tabindex: '-1', 'aria-hidden': 'true' },
                     h('img', { class: 'vcard-avatar', src: c.img, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }));
-            const hideBtn = inChannel ? null : h('button', {
-                class: 'vcard-hide', type: 'button',
-                title: 'Ocultar este canal da página inicial',
-                'aria-label': `Ocultar ${c.name} da página inicial`,
-                onclick: () => hideFromFresh(c),
-            }, icon('x'));
             return h('li', { class: 'vcard', style: `--c:${SECTION_META[c.key].color}` },
                 h('a', { class: 'vcard-link', href: videoUrl, 'data-vid': l.videoId, tabindex: '-1', 'aria-hidden': 'true' },
                     h('div', { class: 'thumb' }, thumb,
                         liveBadge(l.videoId),
                         durationBadge(l.videoId))),
-                h('div', { class: 'vcard-body' }, avatar, text),
-                hideBtn);
+                h('div', { class: 'vcard-body' }, avatar, text));
         };
 
         // ───────────────────────── página do canal ─────────────────────────
