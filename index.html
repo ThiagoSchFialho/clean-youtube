@@ -6,7 +6,15 @@
     <meta name="description" content="Guia pessoal de canais do YouTube, com aviso de vídeos novos.">
     <meta name="color-scheme" content="dark light">
     <title>Meus canais · YouTube</title>
-    <link rel="icon" href="https://www.youtube.com/s/desktop/64df006f/img/favicon_32x32.png" sizes="32x32">
+    <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+    <!-- app instalável (PWA): abre em tela cheia, sem abas e sem barra de endereço -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#0f0f0f">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Meus canais">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://yt3.googleusercontent.com" crossorigin>
@@ -21,7 +29,15 @@
                 t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
             }
             document.documentElement.dataset.theme = t;
+            // tela de toque sem mouse (tablet/celular): layout no estilo do app do YouTube
+            if (window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches) document.documentElement.classList.add('touch');
+            // aberto como app instalado (sem barra do navegador)
+            if (window.matchMedia && matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('standalone');
         })();
+        // service worker: necessário para o navegador oferecer "Instalar app" (só funciona em https)
+        if ('serviceWorker' in navigator && location.protocol === 'https:') {
+            window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+        }
     </script>
 
     <style>
@@ -734,6 +750,33 @@
         .watching main { padding-left: 24px; padding-right: 24px; padding-top: 16px; }
         .watching .main-inner { max-width: none; margin: 0; }
         .watching .subnav { display: none; }
+
+        /* ───── tablet / tela de toque: página do vídeo como no app do YouTube ───── */
+        /* player encostado no topo e na esquerda, sem cantos; informações com respiro; recomendações em cartões */
+        .touch .watching main { padding: 0 16px 24px 0; }
+        .touch .watch { grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; }
+        .touch .player-wrap { border-radius: 0; }
+        .touch .watch-main > :not(.player-wrap) { margin-left: 20px; }
+        .touch .watch-title { font-size: 20px; margin-top: 14px; }
+        .touch .watch-side { padding-top: 16px; }
+        .touch .rec-list { gap: 22px; }
+        .touch .rec { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+        .touch .rec .thumb { border-radius: 14px; }
+        .touch .rec-title { font-size: 16px; line-height: 1.3; }
+        .touch .rec-channel, .touch .rec-meta { font-size: 13.5px; }
+        .touch .rec .thumb-badge { right: 8px; bottom: 8px; font-size: 12.5px; padding: 2px 7px; }
+        .touch .rec-chip { height: 36px; padding: 0 14px; font-size: 14px; }
+        .touch .watch-actions .btn, .touch .watch-bar .btn { height: 40px; }
+        /* retrato (tela estreita): player em cima de ponta a ponta e recomendações em duas colunas */
+        @container videos (max-width: 1000px) {
+            .touch .watching main { padding-right: 0; }
+            .touch .watch { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+            .touch .watch-main > :not(.player-wrap), .touch .watch-side { margin-left: 16px; margin-right: 16px; }
+            .touch .rec-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; }
+        }
+        @container videos (max-width: 560px) {
+            .touch .rec-list { grid-template-columns: minmax(0, 1fr); }
+        }
 
         /* voltar ao topo */
         .back-to-top {
