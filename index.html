@@ -839,6 +839,9 @@
         .fresh-more::before, .fresh-more::after { content: ''; flex: 1; height: 1px; background: var(--border); }
         .fresh-more .btn { height: 42px; padding: 0 22px; font-size: 14px; }
         .fresh-more .btn .icon { width: 18px; height: 18px; }
+        .fresh-loading { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--text-2); animation: fresh-spin .8s linear infinite; }
+        .fresh-loading[hidden] { display: none; }
+        @keyframes fresh-spin { to { transform: rotate(360deg); } }
         .vcard { position: relative; }
         .vcard-hide {
             position: absolute; top: 8px; right: 8px; z-index: 2;
@@ -1162,17 +1165,13 @@
             </div>
             <ul class="fresh-list" id="freshList"></ul>
             <p class="fresh-empty" id="freshEmpty" hidden></p>
+            <!-- rolagem infinita: ao chegar perto daqui, carrega mais 21 (até 102); no fim, "Atualizar lista" -->
             <div class="fresh-more" id="freshMore">
-                <button type="button" class="btn" id="freshMoreBtn">
-                    Mostrar mais
-                    <svg class="icon"><use href="#i-chevron-down"/></svg>
-                    <span class="sr-only">— carrega mais 21 vídeos</span>
+                <span class="fresh-loading" id="freshLoading" aria-hidden="true"></span>
+                <button type="button" class="btn" id="freshRefreshBtn" hidden title="Monta a lista de novo e volta ao topo">
+                    <svg class="icon"><use href="#i-refresh"/></svg>
+                    Atualizar lista
                 </button>
-                <a class="btn" id="freshMoreLink" href="https://www.youtube.com/feed/subscriptions" title="Abrir o feed de inscrições do YouTube" hidden>
-                    Mostrar mais no YouTube
-                    <svg class="icon"><use href="#i-feed"/></svg>
-                    <span class="sr-only">— abre o feed de inscrições do YouTube</span>
-                </a>
             </div>
         </section>
 
@@ -1491,8 +1490,8 @@
         const LIVE_PER_CHANNEL = 5;              // lives recentes guardadas por canal (candidatas a estarem no ar)
         const LIVE_KEY = 'aovivo';
         const VIDEOS_PER_CHANNEL = 20;           // vídeos recentes por canal — mesmo custo de cota que 1 (até 50)
-        const FRESH_STEP   = 21;                 // Novidades começam com 21 (3 por fileira × 7) e cada "Mostrar mais" soma 21
-        const FRESH_MAX    = 63;                 // depois de 63, o botão leva às inscrições do YouTube
+        const FRESH_STEP   = 21;                 // a lista começa com 21 (3 por fileira × 7) e a rolagem soma 21 por vez
+        const FRESH_MAX    = 102;                // depois de 102, aparece "Atualizar lista"
 
         // mesmas chaves da v1 para ordem/recolhidas → preferências são aproveitadas
         const LS = {
@@ -2023,6 +2022,16 @@
             return out;
         };
 
+        // ── rolagem infinita da lista (Início e temas) ──
+        let freshCanLoad = false;
+        const checkFreshEnd = () => {
+            if (!freshCanLoad || $('fresh').hidden || currentHistory || currentSaved || currentLive) return;
+            const r = $('freshMore').getBoundingClientRect();
+            if (r.top - innerHeight > 900) return; // ainda longe do fim
+            state.freshShown = Math.min(state.freshShown + FRESH_STEP, FRESH_MAX);
+            renderFresh();
+        };
+
         const renderFresh = () => {
             $('histClear').hidden = true;
             if (currentHistory || currentSaved) { renderListPage(currentSaved); return; }
@@ -2043,10 +2052,10 @@
             $('orderRandom').setAttribute('aria-pressed', String(random));
             $('orderRecent').setAttribute('aria-pressed', String(!random && !themeKey));
 
-            // "Mostrar mais": carrega mais 21 aqui mesmo; no limite (ou sem mais vídeos), leva ao YouTube
-            const canLoadMore = state.freshShown < FRESH_MAX && candidates.length > videos.length;
-            $('freshMoreBtn').hidden = !canLoadMore;
-            $('freshMoreLink').hidden = canLoadMore;
+            // rolagem infinita: enquanto houver mais (até 102), mostra o "carregando"; no fim, "Atualizar lista"
+            freshCanLoad = state.freshShown < FRESH_MAX && candidates.length > videos.length;
+            $('freshLoading').hidden = !freshCanLoad;
+            $('freshRefreshBtn').hidden = freshCanLoad;
             $('freshMore').hidden = !videos.length;
 
             $('shortsBtn').setAttribute('aria-checked', String(state.showShorts));
@@ -2077,6 +2086,7 @@
             updatePickLabel();
             $('freshList').replaceChildren(...videos.map(({ c, v }) => buildVCard(c, v)));
             loadDurations(videos.map(x => x.v.videoId));
+            if (freshCanLoad) requestAnimationFrame(checkFreshEnd); // tela alta: a lista pode já ter acabado na tela
         };
 
         // ───────────────────────── duração dos vídeos ─────────────────────────
@@ -3236,15 +3246,23 @@
                 h('button', { class: 'toast-btn', type: 'button', text: 'Desfazer', onclick: () => { historyList = before; saveHistory(); renderFresh(); toastEl.classList.remove('show'); } }));
         });
 
-        $('freshMoreBtn').addEventListener('click', () => {
-            const before = state.freshShown;
-            state.freshShown = Math.min(before + FRESH_STEP, FRESH_MAX);
+        // carrega mais ao chegar perto do fim da lista
+        let freshScrollQueued = false;
+        window.addEventListener('scroll', () => {
+            if (freshScrollQueued || !freshCanLoad) return;
+            freshScrollQueued = true;
+            requestAnimationFrame(() => { freshScrollQueued = false; checkFreshEnd(); });
+        }, { passive: true });
+        window.addEventListener('resize', () => requestAnimationFrame(checkFreshEnd));
+
+        // "Atualizar lista": monta de novo (Recomendados embaralha outra vez) e volta ao topo da lista
+        $('freshRefreshBtn').addEventListener('click', () => {
+            if (state.freshOrder === 'random' && !currentTheme) state.freshSeed = String(Date.now());
+            state.freshShown = FRESH_STEP;
             renderFresh();
-            // leva o foco ao primeiro vídeo recém-carregado (teclado/leitor de tela), sem pular a página
-            const first = $('freshList').children[before];
-            const link = first && first.querySelector('a');
-            if (link) link.focus({ preventScroll: true });
-            else if (!$('freshMoreLink').hidden) $('freshMoreLink').focus({ preventScroll: true });
+            const top = $('fresh').getBoundingClientRect().top + scrollY - 80;
+            window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+            $('freshTitle').focus({ preventScroll: true });
         });
 
         // ───────────────────────── tema ─────────────────────────
