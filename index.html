@@ -363,6 +363,7 @@
         #wFav[aria-pressed="true"] { color: #f5b301; }
         #wFav[aria-pressed="true"] .icon { fill: currentColor; }
         .watch-actions { display: flex; gap: 8px; }
+        #wSave[aria-pressed="true"] .icon { fill: currentColor; }
         .watch-likes { cursor: default; }
         .watch-likes:hover { background: var(--surface-2); }
         .watch-desc {
@@ -969,6 +970,7 @@
         <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M16 4h4v4M4 18h3.5a4 4 0 0 0 3.3-1.7l2.4-3.6M20 4l-5.5 5.5M16 20h4v-4M20 20l-6-6M4 6h3.5a4 4 0 0 1 3 1.4"/></symbol>
         <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M10 3.5 11.6 8a3 3 0 0 0 1.9 1.9L18 11.5l-4.5 1.6a3 3 0 0 0-1.9 1.9L10 19.5 8.4 15a3 3 0 0 0-1.9-1.9L2 11.5 6.5 9.9A3 3 0 0 0 8.4 8z"/><path d="M18.5 2.5v4M16.5 4.5h4M19 16v3M17.5 17.5h3"/></symbol>
         <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z"/></symbol>
+        <symbol id="i-save" viewBox="0 0 24 24"><path d="M6.5 3.5h11v17L12 16.5l-5.5 4z"/></symbol>
         <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5M3.5 4v4.5H8M12 7.5V12l3 2"/></symbol>
         <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
         <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
@@ -1058,6 +1060,10 @@
             <a class="side-row" id="navHistory" href="#historico">
                 <svg class="icon"><use href="#i-history"/></svg>
                 Histórico
+            </a>
+            <a class="side-row" id="navSaved" href="#salvos">
+                <svg class="icon"><use href="#i-save"/></svg>
+                Salvos
             </a>
         </nav>
         <div id="sections"></div>
@@ -1200,6 +1206,10 @@
                             <svg class="icon"><use href="#i-like"/></svg>
                             <span id="wLikes"></span>
                         </span>
+                        <button type="button" class="btn" id="wSave" aria-pressed="false" title="Guardar este vídeo em Salvos">
+                            <svg class="icon"><use href="#i-save"/></svg>
+                            <span id="wSaveLabel">Salvar</span>
+                        </button>
                         <a class="btn" id="wOpen" href="#">
                             Abrir no YouTube
                             <svg class="icon"><use href="#i-external"/></svg>
@@ -1343,6 +1353,7 @@
                 <p class="xfer-note">Temas e canais sempre vão. Junto com eles:</p>
                 <label class="xfer-check"><input type="checkbox" id="xFav" checked> Favoritos <span class="xfer-count" id="xFavN"></span></label>
                 <label class="xfer-check"><input type="checkbox" id="xFresh" checked> Canais escolhidos para a página inicial <span class="xfer-count" id="xFreshN"></span></label>
+                <label class="xfer-check"><input type="checkbox" id="xSaved" checked> Salvos <span class="xfer-count" id="xSavedN"></span></label>
                 <label class="xfer-check"><input type="checkbox" id="xHist"> Histórico <span class="xfer-count" id="xHistN"></span></label>
                 <div class="foot-group">
                     <button type="button" class="btn btn-primary btn-sm" id="xDownload"><svg class="icon"><use href="#i-download"/></svg> Baixar arquivo</button>
@@ -1499,6 +1510,7 @@
             chInfo: 'yt-v3-channel-info', // inscritos, nº de vídeos e descrição (guardados por 24 h)
             durations: 'yt-v3-durations', // duração de cada vídeo exibido
             history: 'yt-v3-history',     // vídeos assistidos (mais recente primeiro)
+            saved: 'yt-v3-saved',         // vídeos salvos (mais recente primeiro)
         };
 
         // ───────────────────────── utilitários ─────────────────────────
@@ -2013,7 +2025,7 @@
 
         const renderFresh = () => {
             $('histClear').hidden = true;
-            if (currentHistory) { renderHistoryPage(); return; }
+            if (currentHistory || currentSaved) { renderListPage(currentSaved); return; }
             if (currentLive) { $('orderSeg').hidden = true; renderLivePage(); return; }
             $('shortsBtn').hidden = false;
             // página de um tema: TODOS os canais do tema (inclusive os ocultos das Novidades)
@@ -2192,18 +2204,48 @@
         let historyList = (store.get(LS.history, []) || []).filter(x => x && x.id);
         const saveHistory = () => store.set(LS.history, historyList);
         const watchedIds = () => new Set(historyList.map(x => x.id));
-        const recordHistory = id => {
+        // o que guardamos de um vídeo (histórico e salvos): título, data, canal
+        const videoEntry = (id, prev = {}) => {
             const hit = findVideo(id), det = videoDetails[id];
-            const prev = historyList.find(x => x.id === id) || {};
-            const entry = {
+            return {
                 id, ts: Date.now(),
                 t: (hit && hit.v.title) || (det && det.title) || prev.t || '',
                 p: (hit && hit.v.publishedAt) || (det && det.publishedAt) || prev.p || null,
                 ch: hit ? keyOf(hit.c) : prev.ch || null,
                 cn: hit ? hit.c.name : (det && det.channelTitle) || prev.cn || '',
             };
+        };
+        const recordHistory = id => {
+            const entry = videoEntry(id, historyList.find(x => x.id === id));
             historyList = [entry, ...historyList.filter(x => x.id !== id)].slice(0, HISTORY_MAX);
             saveHistory();
+        };
+
+        // ───── salvos: vídeos guardados pelo botão "Salvar" da página do vídeo, mais recente primeiro ─────
+        let currentSaved = false; // página "Salvos" aberta
+        let savedList = (store.get(LS.saved, []) || []).filter(x => x && x.id);
+        const saveSaved = () => store.set(LS.saved, savedList);
+        const isSaved = id => savedList.some(x => x.id === id);
+        const toggleSaved = id => {
+            const was = isSaved(id), before = savedList;
+            savedList = was ? savedList.filter(x => x.id !== id) : [videoEntry(id), ...savedList];
+            saveSaved();
+            if (currentVideo === id) syncSaveBtn();
+            toast(h('span', { text: was ? 'Removido de Salvos' : 'Salvo em Salvos' }),
+                h('button', { class: 'toast-btn', type: 'button', text: 'Desfazer', onclick: () => { savedList = before; saveSaved(); if (currentVideo) syncSaveBtn(); if (currentSaved) renderFresh(); toastEl.classList.remove('show'); } }));
+        };
+        const syncSaveBtn = () => {
+            const on = !!currentVideo && isSaved(currentVideo);
+            $('wSave').setAttribute('aria-pressed', String(on));
+            $('wSaveLabel').textContent = on ? 'Salvo' : 'Salvar';
+            $('wSave').title = on ? 'Tirar este vídeo de Salvos' : 'Guardar este vídeo em Salvos';
+        };
+        const removeFromSaved = id => {
+            const before = savedList;
+            savedList = savedList.filter(x => x.id !== id);
+            saveSaved(); renderFresh();
+            toast(h('span', { text: 'Removido de Salvos' }),
+                h('button', { class: 'toast-btn', type: 'button', text: 'Desfazer', onclick: () => { savedList = before; saveSaved(); renderFresh(); toastEl.classList.remove('show'); } }));
         };
         const dayLabel = ts => {
             const d = new Date(ts), today = new Date(); today.setHours(0, 0, 0, 0);
@@ -2221,7 +2263,7 @@
             toast(h('span', { text: 'Removido do histórico' }),
                 h('button', { class: 'toast-btn', type: 'button', text: 'Desfazer', onclick: () => { historyList = before; saveHistory(); renderFresh(); toastEl.classList.remove('show'); } }));
         };
-        const buildHistCard = e => {
+        const buildHistCard = (e, saved = false) => {
             const card = e.ch && (allCards.find(c => keyOf(c) === e.ch && c.key !== FAV) || allCards.find(c => keyOf(c) === e.ch));
             const v = { videoId: e.id, title: e.t || 'Vídeo', publishedAt: e.p || new Date(e.ts).toISOString() };
             let li;
@@ -2237,30 +2279,38 @@
                         h('a', { class: 'vcard-title', href: url, 'data-vid': e.id, text: v.title }),
                         h('p', { class: 'vcard-channel', text: e.cn || '' }))));
             }
-            li.append(h('button', { class: 'vcard-hide', type: 'button', title: 'Remover do histórico', 'aria-label': `Remover “${v.title}” do histórico`, onclick: () => removeFromHistory(e.id) }, icon('x')));
+            li.append(saved
+                ? h('button', { class: 'vcard-hide', type: 'button', title: 'Tirar de Salvos', 'aria-label': `Tirar “${v.title}” de Salvos`, onclick: () => removeFromSaved(e.id) }, icon('x'))
+                : h('button', { class: 'vcard-hide', type: 'button', title: 'Remover do histórico', 'aria-label': `Remover “${v.title}” do histórico`, onclick: () => removeFromHistory(e.id) }, icon('x')));
             return li;
         };
-        const renderHistoryPage = () => {
+        // Histórico e Salvos: mesma página, listas diferentes (agrupadas por dia)
+        const renderListPage = saved => {
+            const list = saved ? savedList : historyList;
             $('fresh').hidden = !!(currentChannel || currentVideo);
             $('fresh').style.setProperty('--c', 'var(--text-3)');
-            $('freshTitle').textContent = 'Histórico';
+            $('freshTitle').textContent = saved ? 'Salvos' : 'Histórico';
             $('freshBack').hidden = false;
             for (const id of ['freshPickBtn', 'themeRandom', 'shortsBtn', 'orderSeg', 'freshIcon', 'freshMore']) $(id).hidden = true;
-            $('histClear').hidden = !historyList.length;
-            $('freshSub').textContent = historyList.length ? plural(historyList.length, 'vídeo assistido', 'vídeos assistidos') : '';
-            $('freshList').hidden = !historyList.length;
-            $('freshEmpty').hidden = !!historyList.length;
-            $('freshEmpty').textContent = 'Nenhum vídeo no histórico ainda. Os vídeos que você abrir aparecem aqui.';
+            $('histClear').hidden = saved || !list.length;
+            $('freshSub').textContent = !list.length ? ''
+                : saved ? plural(list.length, 'vídeo salvo', 'vídeos salvos') : plural(list.length, 'vídeo assistido', 'vídeos assistidos');
+            $('freshList').hidden = !list.length;
+            $('freshEmpty').hidden = !!list.length;
+            $('freshEmpty').textContent = saved
+                ? 'Nenhum vídeo salvo ainda. Na página de um vídeo, toque em “Salvar” para guardá-lo aqui.'
+                : 'Nenhum vídeo no histórico ainda. Os vídeos que você abrir aparecem aqui.';
             const items = [];
             let last = null;
-            for (const e of historyList) {
+            for (const e of list) {
                 const label = dayLabel(e.ts);
                 if (label !== last) { items.push(h('li', { class: 'hist-day', text: label })); last = label; }
-                items.push(buildHistCard(e));
+                items.push(buildHistCard(e, saved));
             }
             $('freshList').replaceChildren(...items);
-            loadDurations(historyList.slice(0, 100).map(e => e.id));
+            loadDurations(list.slice(0, 100).map(e => e.id));
         };
+        const renderHistoryPage = () => renderListPage(false);
 
         // ───── "Ao vivo": lives em andamento de TODOS os canais (sem exceção) ─────
         // candidatas: as lives guardadas de cada canal + os envios mais recentes (uma live no ar
@@ -2369,12 +2419,19 @@
             history.pushState({ depth: depth() + 1 }, '', '#historico');
             route(true);
         };
+        const openSaved = () => {
+            if (drawerMode.matches) setDrawer(false);
+            if (currentSaved) { window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' }); return; }
+            history.pushState({ depth: depth() + 1 }, '', '#salvos');
+            route(true);
+        };
         $('navHome').addEventListener('click', e => {
             e.preventDefault();
             if (drawerMode.matches) setDrawer(false);
             if (location.hash) goHome(); else window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
         });
         $('navHistory').addEventListener('click', e => { e.preventDefault(); openHistory(); });
+        $('navSaved').addEventListener('click', e => { e.preventDefault(); openSaved(); });
 
         const markActiveRow = () => {
             for (const c of allCards) {
@@ -2385,7 +2442,7 @@
 
         const route = (opened = false) => {
             const k = routeKey();
-            const wasHome = !currentChannel && !currentVideo && !currentTheme && !currentLive && !currentHistory;
+            const wasHome = !currentChannel && !currentVideo && !currentTheme && !currentLive && !currentHistory && !currentSaved;
             currentChannel = k && channelByKey.has(k) ? k : null;
             const vm = location.hash.match(/^#video\/([\w-]{6,})$/);
             currentVideo = canEmbed && vm ? vm[1] : null;
@@ -2395,7 +2452,9 @@
             currentTheme = tKey && SECTION_META[tKey] ? tKey : null;
             currentLive = location.hash === '#aovivo';
             currentHistory = location.hash === '#historico';
-            const inCh = !!currentChannel, inV = !!currentVideo, inT = !!currentTheme, inL = currentLive || currentHistory;
+            currentSaved = location.hash === '#salvos';
+            const inList = currentHistory || currentSaved; // páginas que aparecem mesmo sem canais carregados
+            const inCh = !!currentChannel, inV = !!currentVideo, inT = !!currentTheme, inL = currentLive || inList;
             const inHome = !inCh && !inV && !inT && !inL;
             if (currentTheme !== prevTheme) state.freshShown = FRESH_STEP; // cada tema começa com 21 vídeos
             // voltou para o Início: embaralha de novo (sem consultar o YouTube) e começa do topo
@@ -2403,9 +2462,10 @@
             if (reshuffled) { state.freshSeed = String(Date.now()); state.freshShown = FRESH_STEP; }
             if (inHome) $('navHome').setAttribute('aria-current', 'page'); else $('navHome').removeAttribute('aria-current');
             if (currentHistory) $('navHistory').setAttribute('aria-current', 'page'); else $('navHistory').removeAttribute('aria-current');
+            if (currentSaved) $('navSaved').setAttribute('aria-current', 'page'); else $('navSaved').removeAttribute('aria-current');
             if (inV) recordHistory(currentVideo);
             $('status').hidden = inCh || inV || inT || inL;
-            $('fresh').hidden = inCh || inV || !(state.hasData || loading || currentHistory);
+            $('fresh').hidden = inCh || inV || !(state.hasData || loading || inList);
             $('chview').hidden = !inCh;
             $('watch').hidden = !inV;
             if (inV !== watching()) {
@@ -2417,11 +2477,12 @@
             document.title = inCh ? `${channelByKey.get(currentChannel).name} · Meus canais`
                 : inT ? `${SECTION_META[currentTheme].label} · Meus canais`
                 : currentHistory ? 'Histórico · Meus canais'
+                : currentSaved ? 'Salvos · Meus canais'
                 : inL ? 'Ao vivo · Meus canais' : 'Meus canais · YouTube';
             markActiveRow();
             updateActiveChip();
             if (currentLive) checkLives(); // confere de novo ao abrir (lives no ar são reconsultadas a cada 10 min)
-            if (!inCh && !inV && (state.hasData || loading || currentHistory)) {
+            if (!inCh && !inV && (state.hasData || loading || inList)) {
                 renderFresh();
                 if (opened) { window.scrollTo(0, 0); $('freshTitle').focus({ preventScroll: true }); }
                 if (reshuffled) { window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)); }
@@ -2437,7 +2498,7 @@
                 if (opened) { window.scrollTo(0, 0); $('chName').focus({ preventScroll: true }); }
                 loadChannelInfo(currentChannel);
             }
-            if (!inV && !inCh && !currentHistory) updateWelcome();
+            if (!inV && !inCh && !inList) updateWelcome();
         };
 
         const loadChannelInfo = async k => {
@@ -2700,6 +2761,7 @@
             $('wLikesWrap').hidden = !(det && det.likes != null);
             $('wDescText').textContent = det ? (det.desc || 'Sem descrição.') : '';
             $('wDesc').hidden = !det && !when;
+            syncSaveBtn();
             renderRecs(hit);
         };
 
@@ -2720,6 +2782,8 @@
                 // completa no histórico o que faltava (vídeo que o site ainda não conhecia)
                 const he = historyList.find(x => x.id === id);
                 if (he && (!he.t || !he.cn)) { he.t = he.t || sn.title || ''; he.cn = he.cn || sn.channelTitle || ''; he.p = he.p || sn.publishedAt || null; saveHistory(); }
+                const se = savedList.find(x => x.id === id);
+                if (se && (!se.t || !se.cn)) { se.t = se.t || sn.title || ''; se.cn = se.cn || sn.channelTitle || ''; se.p = se.p || sn.publishedAt || null; saveSaved(); }
                 if (currentVideo === id) renderWatch();
             } catch (err) { console.warn('Detalhes do vídeo indisponíveis', err); }
         };
@@ -2765,6 +2829,7 @@
             const c0 = hit && allCards.find(c => keyOf(c) === keyOf(hit.c) && c.key !== FAV);
             if (c0) { toggleFav(c0); renderWatch(); }
         });
+        $('wSave').addEventListener('click', () => { if (currentVideo) toggleSaved(currentVideo); });
         $('wDescMore').addEventListener('click', () => {
             const open = $('wDesc').classList.toggle('open');
             $('wDescMore').textContent = open ? 'Mostrar menos' : '...mais';
@@ -3507,6 +3572,7 @@
             const data = { app: 'meus-canais', v: 2, exportedAt: new Date().toISOString(), library, order: state.order };
             if ($('xFav').checked) data.favorites = state.favorites;
             if ($('xFresh').checked) data.freshHidden = [...state.freshHidden];
+            if ($('xSaved').checked) data.saved = savedList;
             if ($('xHist').checked) data.history = historyList;
             return data;
         };
@@ -3515,6 +3581,7 @@
             const total = libChannelKeys(library).size;
             $('xFreshN').textContent = `(${total - [...state.freshHidden].filter(k => channelByKey.has(k)).length} de ${total})`;
             $('xHistN').textContent = `(${plural(historyList.length, 'vídeo', 'vídeos')})`;
+            $('xSavedN').textContent = `(${plural(savedList.length, 'vídeo', 'vídeos')})`;
             resetImport();
             if (orderDialogEl.open) orderDialogEl.close();
             $('transferDialog').showModal();
@@ -3551,6 +3618,7 @@
             const extras = [
                 Array.isArray(data.favorites) && plural(data.favorites.length, 'favorito', 'favoritos'),
                 Array.isArray(data.freshHidden) && 'canais da página inicial',
+                Array.isArray(data.saved) && `salvos (${plural(data.saved.length, 'vídeo', 'vídeos')})`,
                 Array.isArray(data.history) && `histórico (${plural(data.history.length, 'vídeo', 'vídeos')})`,
             ].filter(Boolean);
             $('xSummary').replaceChildren(
@@ -3595,7 +3663,7 @@
         $('xImport').addEventListener('click', () => {
             if (!pending) return;
             const data = pending, replace = document.querySelector('input[name="xMode"]:checked').value === 'replace';
-            const before = snapshot(), beforeHidden = new Set(state.freshHidden), beforeHist = historyList;
+            const before = snapshot(), beforeHidden = new Set(state.freshHidden), beforeHist = historyList, beforeSaved = savedList;
             const mineBefore = libChannelKeys(library);
             let msg;
             if (replace) {
@@ -3604,6 +3672,7 @@
                 if (Array.isArray(data.favorites)) state.favorites = data.favorites.filter(k => typeof k === 'string');
                 if (Array.isArray(data.freshHidden)) state.freshHidden = new Set(data.freshHidden.filter(k => typeof k === 'string'));
                 if (Array.isArray(data.history)) historyList = data.history.filter(x => x && x.id).slice(0, HISTORY_MAX);
+                if (Array.isArray(data.saved)) savedList = data.saved.filter(x => x && x.id);
                 msg = `Importado: ${plural(library.themes.length, 'tema', 'temas')}`;
             } else {
                 const added = mergeLibrary(data.library);
@@ -3616,11 +3685,17 @@
                     for (const x of data.history) if (x && x.id && (!byId.has(x.id) || byId.get(x.id).ts < x.ts)) byId.set(x.id, x);
                     historyList = [...byId.values()].sort((a, b) => b.ts - a.ts).slice(0, HISTORY_MAX);
                 }
+                if (Array.isArray(data.saved)) {
+                    const byId = new Map(savedList.map(x => [x.id, x]));
+                    for (const x of data.saved) if (x && x.id && !byId.has(x.id)) byId.set(x.id, x);
+                    savedList = [...byId.values()].sort((a, b) => b.ts - a.ts);
+                }
                 msg = added.length ? `${plural(added.length, 'canal adicionado', 'canais adicionados')}` : 'Nada novo: você já tinha todos esses canais';
             }
             store.set(LS.favorites, state.favorites);
             persistFresh();
             saveHistory();
+            saveSaved();
             saveLibrary();
             rebuildAll();
             $('transferDialog').close();
@@ -3628,6 +3703,7 @@
                 h('button', { class: 'toast-btn', type: 'button', text: 'Desfazer', onclick: () => {
                     state.freshHidden = beforeHidden; persistFresh();
                     historyList = beforeHist; saveHistory();
+                    savedList = beforeSaved; saveSaved();
                     restore(before); toastEl.classList.remove('show');
                 } }));
             // busca os vídeos só dos canais que ainda não estavam aqui
