@@ -3259,9 +3259,13 @@
         $('freshRefreshBtn').addEventListener('click', () => {
             if (state.freshOrder === 'random' && !currentTheme) state.freshSeed = String(Date.now());
             state.freshShown = FRESH_STEP;
+            // sobe ao topo da página ANTES de encurtar a lista, e sem rolagem suave
+            // (rolando suave, a lista curta "chegava ao fim" no caminho e já carregava mais)
+            const toTop = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+            toTop();
             renderFresh();
-            const top = $('fresh').getBoundingClientRect().top + scrollY - 80;
-            window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+            toTop();
+            requestAnimationFrame(toTop);
             $('freshTitle').focus({ preventScroll: true });
         });
 
