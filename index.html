@@ -572,6 +572,13 @@
         }
         .input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent); }
         select.input { cursor: pointer; }
+        .saved-add { display: flex; flex-wrap: wrap; gap: 8px; max-width: 640px; margin: 4px 0 24px; }
+        .saved-add[hidden] { display: none; }
+        .saved-add .input { flex: 1 1 260px; height: 40px; }
+        .saved-add .btn { height: 40px; }
+        .saved-add-msg { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--text-2); }
+        .saved-add-msg:empty { display: none; }
+        .saved-add-msg.is-error { color: #e5484d; }
         .theme-form { display: flex; flex-direction: column; gap: 10px; margin: 6px 20px 4px; padding: 16px 0 6px; border-top: 1px solid var(--border); }
         .form-title { font-size: 14px; font-weight: 800; }
         .theme-form-row { display: flex; gap: 8px; }
@@ -1163,6 +1170,16 @@
                     </button>
                 </div>
             </div>
+            <!-- só na página Salvos: guardar um vídeo pelo link do YouTube -->
+            <form class="saved-add" id="savedAdd" hidden>
+                <input class="input" id="savedUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+                    placeholder="Cole o link de um vídeo do YouTube" aria-label="Link do vídeo do YouTube">
+                <button type="submit" class="btn btn-primary" id="savedAddBtn">
+                    <svg class="icon"><use href="#i-save"/></svg>
+                    Adicionar
+                </button>
+                <p class="saved-add-msg" id="savedMsg" role="status"></p>
+            </form>
             <ul class="fresh-list" id="freshList"></ul>
             <p class="fresh-empty" id="freshEmpty" hidden></p>
             <!-- rolagem infinita: ao chegar perto daqui, carrega mais 21 (até 102); no fim, "Atualizar lista" -->
@@ -2034,6 +2051,7 @@
 
         const renderFresh = () => {
             $('histClear').hidden = true;
+            $('savedAdd').hidden = true;
             if (currentHistory || currentSaved) { renderListPage(currentSaved); return; }
             if (currentLive) { $('orderSeg').hidden = true; renderLivePage(); return; }
             $('shortsBtn').hidden = false;
@@ -2303,12 +2321,13 @@
             $('freshBack').hidden = false;
             for (const id of ['freshPickBtn', 'themeRandom', 'shortsBtn', 'orderSeg', 'freshIcon', 'freshMore']) $(id).hidden = true;
             $('histClear').hidden = saved || !list.length;
+            $('savedAdd').hidden = !saved;
             $('freshSub').textContent = !list.length ? ''
                 : saved ? plural(list.length, 'vídeo salvo', 'vídeos salvos') : plural(list.length, 'vídeo assistido', 'vídeos assistidos');
             $('freshList').hidden = !list.length;
             $('freshEmpty').hidden = !!list.length;
             $('freshEmpty').textContent = saved
-                ? 'Nenhum vídeo salvo ainda. Na página de um vídeo, toque em “Salvar” para guardá-lo aqui.'
+                ? 'Nenhum vídeo salvo ainda. Cole o link de um vídeo acima, ou toque em “Salvar” na página de um vídeo.'
                 : 'Nenhum vídeo no histórico ainda. Os vídeos que você abrir aparecem aqui.';
             const items = [];
             let last = null;
@@ -3236,6 +3255,42 @@
             state.freshOrder = 'recent';
             state.freshShown = FRESH_STEP;
             renderFresh();
+        });
+
+        // ── Salvos: adicionar pelo link ──
+        // aceita youtube.com/watch?v=…, youtu.be/…, /shorts/…, /live/…, /embed/…, m./music. e o ID sozinho
+        const videoIdFromLink = text => {
+            const s = text.trim();
+            if (/^[\w-]{11}$/.test(s)) return s;
+            let u;
+            try { u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`); } catch (e) { return null; }
+            const host = u.hostname.replace(/^(www|m|music)\./, '');
+            let id = null;
+            if (host === 'youtu.be') id = u.pathname.split('/')[1];
+            else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+                id = u.searchParams.get('v');
+                const m = u.pathname.match(/^\/(?:shorts|live|embed|v)\/([\w-]{11})/);
+                if (!id && m) id = m[1];
+            }
+            return id && /^[\w-]{11}$/.test(id) ? id : null;
+        };
+        const savedMsg = (text, error = false) => { $('savedMsg').textContent = text; $('savedMsg').classList.toggle('is-error', error); };
+        $('savedUrl').addEventListener('input', () => savedMsg(''));
+        $('savedAdd').addEventListener('submit', async e => {
+            e.preventDefault();
+            const id = videoIdFromLink($('savedUrl').value);
+            if (!id) { savedMsg('Esse link não parece ser de um vídeo do YouTube.', true); return; }
+            if (isSaved(id)) { savedMsg('Esse vídeo já está em Salvos.', true); return; }
+            $('savedAddBtn').disabled = true;
+            savedMsg('Procurando o vídeo…');
+            try { await loadVideoDetails(id); } finally { $('savedAddBtn').disabled = false; }
+            if (!videoDetails[id]) { savedMsg('Não encontrei esse vídeo (pode ser privado, ter sido removido, ou você está sem internet).', true); return; }
+            if (isSaved(id)) { savedMsg(''); return; }
+            savedList = [videoEntry(id), ...savedList];
+            saveSaved();
+            $('savedUrl').value = '';
+            savedMsg(`Adicionado: ${videoDetails[id].title}`);
+            if (currentSaved) renderFresh();
         });
 
         $('histClear').addEventListener('click', () => {
