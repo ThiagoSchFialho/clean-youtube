@@ -572,11 +572,11 @@
         }
         .input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent); }
         select.input { cursor: pointer; }
-        .saved-add { display: flex; flex-wrap: wrap; gap: 8px; max-width: 640px; margin: 4px 0 24px; }
+        .saved-add { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: 0 1 480px; margin-left: auto; align-self: flex-start; }
         .saved-add[hidden] { display: none; }
         .saved-add .input { flex: 1 1 260px; height: 40px; }
         .saved-add .btn { height: 40px; }
-        .saved-add-msg { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--text-2); }
+        .saved-add-msg { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--text-2); text-align: right; }
         .saved-add-msg:empty { display: none; }
         .saved-add-msg.is-error { color: #e5484d; }
         .theme-form { display: flex; flex-direction: column; gap: 10px; margin: 6px 20px 4px; padding: 16px 0 6px; border-top: 1px solid var(--border); }
@@ -1169,17 +1169,17 @@
                         <span id="freshPickLabel">Escolher canais</span>
                     </button>
                 </div>
+                <!-- só na página Salvos: guardar um vídeo pelo link do YouTube (à direita do título) -->
+                <form class="saved-add" id="savedAdd" hidden>
+                    <input class="input" id="savedUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+                        placeholder="Cole o link de um vídeo do YouTube" aria-label="Link do vídeo do YouTube">
+                    <button type="submit" class="btn btn-primary" id="savedAddBtn">
+                        <svg class="icon"><use href="#i-save"/></svg>
+                        Adicionar
+                    </button>
+                    <p class="saved-add-msg" id="savedMsg" role="status"></p>
+                </form>
             </div>
-            <!-- só na página Salvos: guardar um vídeo pelo link do YouTube -->
-            <form class="saved-add" id="savedAdd" hidden>
-                <input class="input" id="savedUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false"
-                    placeholder="Cole o link de um vídeo do YouTube" aria-label="Link do vídeo do YouTube">
-                <button type="submit" class="btn btn-primary" id="savedAddBtn">
-                    <svg class="icon"><use href="#i-save"/></svg>
-                    Adicionar
-                </button>
-                <p class="saved-add-msg" id="savedMsg" role="status"></p>
-            </form>
             <ul class="fresh-list" id="freshList"></ul>
             <p class="fresh-empty" id="freshEmpty" hidden></p>
             <!-- rolagem infinita: ao chegar perto daqui, carrega mais 21 (até 102); no fim, "Atualizar lista" -->
