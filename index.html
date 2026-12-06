@@ -1503,10 +1503,10 @@
         const NEW_MS       = 48 * 3600 * 1000;   // "novo" = últimas 48 h
         const LATEST_TTL   = 60 * 60 * 1000;     // reconsulta a API no máximo 1x por hora
         const CONCURRENCY  = 8;
-        const CACHE_VERSION = 6;                 // v6: guarda também as lives de cada canal (para o "Ao vivo")
+        const CACHE_VERSION = 7;                 // v7: 50 vídeos por canal (v6: guarda também as lives de cada canal)
         const LIVE_PER_CHANNEL = 5;              // lives recentes guardadas por canal (candidatas a estarem no ar)
         const LIVE_KEY = 'aovivo';
-        const VIDEOS_PER_CHANNEL = 20;           // vídeos recentes por canal — mesmo custo de cota que 1 (até 50)
+        const VIDEOS_PER_CHANNEL = 50;           // vídeos recentes por canal — mesmo custo de cota que 1 (até 50)
         const FRESH_STEP   = 21;                 // a lista começa com 21 (3 por fileira × 7) e a rolagem soma 21 por vez
         const FRESH_MAX    = 102;                // depois de 102, aparece "Atualizar lista"
 
@@ -2195,12 +2195,14 @@
         };
 
         // card de vídeo. Na página do canal (inChannel) não repete foto/nome do canal nem o "ocultar"
+        // miniatura montada pelo ID do vídeo (não precisa ficar guardada no cache)
+        const ytThumb = (id, size) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/${size}.jpg`;
         const chanHref = c => `#canal/${encodeURIComponent(keyOf(c))}`;
         const buildVCard = (c, l, inChannel = false) => {
             const videoUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(l.videoId)}`;
-            // capa em 640px (nítida no tamanho maior); se não existir, volta para a da API
-            const thumb = h('img', { src: `https://i.ytimg.com/vi/${encodeURIComponent(l.videoId)}/sddefault.jpg`, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
-            thumb.addEventListener('error', () => { if (l.thumb && thumb.src !== l.thumb) thumb.src = l.thumb; }, { once: true });
+            // capa em 640px (nítida no tamanho maior); se não existir, volta para a de 320px (sempre existe)
+            const thumb = h('img', { src: ytThumb(l.videoId, 'sddefault'), alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
+            thumb.addEventListener('error', () => { thumb.src = ytThumb(l.videoId, 'mqdefault'); }, { once: true });
             const title = h('a', { class: 'vcard-title', href: videoUrl, 'data-vid': l.videoId, text: l.title });
             const when = relTime(Date.parse(l.publishedAt));
             const text = inChannel
@@ -2712,8 +2714,8 @@
 
         const buildRec = ({ c, v }) => {
             const url = `https://www.youtube.com/watch?v=${encodeURIComponent(v.videoId)}`;
-            const thumb = h('img', { src: `https://i.ytimg.com/vi/${encodeURIComponent(v.videoId)}/mqdefault.jpg`, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
-            if (v.thumb) thumb.addEventListener('error', () => { thumb.src = v.thumb; }, { once: true });
+            const thumb = h('img', { src: ytThumb(v.videoId, 'mqdefault'), alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
+            thumb.addEventListener('error', () => { thumb.src = ytThumb(v.videoId, 'hqdefault'); }, { once: true });
             const views = h('p', { class: 'rec-meta', 'data-views': v.videoId, 'data-when': Date.parse(v.publishedAt) });
             fillViews(views);
             return h('li', { class: 'rec', style: `--c:${SECTION_META[c.key].color}` },
@@ -2912,11 +2914,9 @@
         // "sem Shorts" = vídeos normais + lives. Pega os últimos de cada (mesmo custo de cota que pegar só 1)
         const toEntries = d => ((d && d.items) || []).map(it => {
             const s = it.snippet || {};
-            const t = s.thumbnails || {};
             return {
                 videoId: s.resourceId && s.resourceId.videoId,
                 title: s.title,
-                thumb: (t.medium || t.high || t.default || {}).url || '',
                 publishedAt: s.publishedAt,
             };
         }).filter(v => v.videoId && v.publishedAt);
