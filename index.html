@@ -1241,7 +1241,7 @@
             <aside class="watch-side" aria-label="Recomendações">
                 <div class="rec-head">
                     <div class="rec-chips" id="recChips"></div>
-                    <button type="button" class="switch" id="autoplayBtn" role="switch" aria-checked="true" title="Ao terminar, toca a primeira recomendação">
+                    <button type="button" class="switch" id="autoplayBtn" role="switch" aria-checked="true" title="Ao terminar, toca o próximo vídeo do mesmo canal">
                         <span class="switch-track" aria-hidden="true"></span>
                         Reprodução automática
                     </button>
@@ -2686,7 +2686,7 @@
 
         const REC_COUNT = 20;
         let recFilter = 'all';
-        let recItems = []; // recomendações exibidas (a 1ª é a "próxima" da reprodução automática)
+        let recItems = []; // recomendações exibidas
         const recommendations = (id, hit) => {
             const pool = allVideos().filter(x => x.v.videoId !== id);
             const chKey = hit && keyOf(hit.c);
@@ -2710,6 +2710,21 @@
                 if (out.length >= REC_COUNT) break;
             }
             return out;
+        };
+
+        // próximo da reprodução automática: sempre do mesmo canal. Segue para o vídeo publicado antes deste
+        // (ao chegar no mais antigo, volta ao mais novo) e prefere os que ainda não estão no histórico
+        const nextInChannel = id => {
+            const hit = findVideo(id);
+            if (!hit) return null;
+            const l = latestOf(hit.c) || {};
+            const byDate = arr => [...(arr || [])].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+            let list = byDate(freshVideos(hit.c));
+            if (!list.some(v => v.videoId === id)) list = byDate(l.recent); // ex.: um Short com "Mostrar Shorts" desligado
+            const i = list.findIndex(v => v.videoId === id);
+            const after = [...list.slice(i + 1), ...list.slice(0, Math.max(i, 0))].filter(v => v.videoId !== id);
+            const watched = new Set(historyList.map(x => x.id));
+            return after.find(v => !watched.has(v.videoId)) || after[0] || null;
         };
 
         const buildRec = ({ c, v }) => {
@@ -2847,8 +2862,10 @@
                     onReady: () => { playerReady = true; if (pendingId && pendingId !== id) player.loadVideoById(pendingId); if (!currentVideo) player.pauseVideo(); },
                     onError: e => showPlayerError(e.data),
                     onStateChange: e => {
-                        // terminou: toca a primeira recomendação (se a reprodução automática estiver ligada)
-                        if (e.data === 0 && state.autoplay && currentVideo && recItems[0]) openVideo(recItems[0].v.videoId);
+                        // terminou: toca o próximo vídeo do mesmo canal (se a reprodução automática estiver ligada)
+                        if (e.data !== 0 || !state.autoplay || !currentVideo) return;
+                        const next = nextInChannel(currentVideo);
+                        if (next) openVideo(next.videoId);
                     },
                 },
             });
